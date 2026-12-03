@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phong Lighting City - 조명·셰이딩 비교 뷰어</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden;
+               font-family: "Noto Sans KR", "Malgun Gothic", sans-serif; color: #e8ecf4; }
+  #gl-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+  #gl-canvas.drag { cursor: grabbing; }
+  #panel { position: fixed; top: 12px; right: 12px; width: 290px; max-height: calc(100% - 24px);
+           overflow-y: auto; box-sizing: border-box; padding: 12px 14px; font-size: 13px;
+           background: rgba(10, 16, 30, .80); border: 1px solid rgba(255,255,255,.14);
+           border-radius: 10px; backdrop-filter: blur(6px); }
+  #panel h1 { font-size: 15px; margin: 0 0 6px; }
+  #panel h2 { font-size: 12px; margin: 12px 0 6px; color: #8fb3ff; letter-spacing: .04em; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
+  .row label { flex: 0 0 92px; color: #c5cde0; }
+  .row input[type=range] { flex: 1; min-width: 0; }
+  .row .val { flex: 0 0 40px; text-align: right; font-variant-numeric: tabular-nums; color: #fff; }
+  .chk { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  select, button { background: #1b2540; color: #e8ecf4; border: 1px solid #3a4a75;
+                   border-radius: 6px; padding: 4px 8px; font: inherit; }
+  button { cursor: pointer; }
+  button:hover { background: #26335a; }
+  select { flex: 1; min-width: 0; }
+  #info { position: fixed; left: 12px; bottom: 12px; max-width: 60%; padding: 8px 12px; font-size: 13px;
+          background: rgba(10, 16, 30, .80); border: 1px solid rgba(255,255,255,.14);
+          border-radius: 8px; line-height: 1.5; }
+  #status { position: fixed; left: 50%; top: 45%; transform: translateX(-50%); font-size: 15px;
+            padding: 10px 16px; background: rgba(10,16,30,.85); border-radius: 8px; }
+  #panel small { color: #8e98b3; display: block; margin-top: 10px; line-height: 1.5; }
+  @media (max-width: 640px) { #panel { width: 230px; font-size: 12px; } .row label { flex-basis: 76px; } }
+</style>
+</head>
+<body>
+<canvas id="gl-canvas">이 브라우저는 canvas 요소를 지원하지 않습니다.</canvas>
+<div id="status">도시를 만드는 중…</div>
+
+<div id="panel">
+  <h1>🏙️ Phong Lighting City</h1>
+
+  <h2>셰이딩 · 반사 모델</h2>
+  <div class="row"><label for="shading">셰이딩 방식</label>
+    <select id="shading">
+      <option value="flat">flat (1)</option>
+      <option value="vertex">per-vertex (2)</option>
+      <option value="fragment" selected>per-fragment (3)</option>
+    </select></div>
+  <div class="row"><label for="model">반사 모델</label>
+    <select id="model">
+      <option value="amb">Ambient만</option>
+      <option value="lambert">Ambient + Diffuse (램버트)</option>
+      <option value="phong" selected>Phong 전체</option>
+      <option value="custom" disabled>사용자 지정</option>
+    </select></div>
+  <div class="chk"><input id="amb" type="checkbox" checked><label for="amb">Ambient (주변광)</label></div>
+  <div class="chk"><input id="dif" type="checkbox" checked><label for="dif">Diffuse (확산 반사)</label></div>
+  <div class="chk"><input id="spe" type="checkbox" checked><label for="spe">Specular (경면 반사)</label></div>
+  <div class="row"><label for="shin">반짝임 α</label>
+    <input id="shin" type="range" min="1" max="200" step="1" value="8"><span class="val" id="shinV">8</span></div>
+  <div class="row"><label for="div">분할 수 N</label>
+    <input id="div" type="range" min="1" max="16" step="1" value="4"><span class="val" id="divV">4</span></div>
+
+  <h2>재질 프리셋 <span id="target" style="color:#ffd27a;font-weight:normal"></span></h2>
+  <div class="btns">
+    <button id="pConcrete">콘크리트</button>
+    <button id="pGlass">유리</button>
+    <button id="pMetal">금속</button>
+  </div>
+
+  <h2>광원 · 시간</h2>
+  <div class="row"><label for="lightType">광원 종류</label>
+    <select id="lightType">
+      <option value="auto" selected>태양 + 가로등 (시간에 따름)</option>
+      <option value="dir">원거리 광원만 (평행광)</option>
+      <option value="point">점 광원만 (가로등)</option>
+    </select></div>
+  <div class="row"><label for="time">시간</label>
+    <input id="time" type="range" min="0" max="24" step="0.1" value="14"><span class="val" id="timeV">14시</span></div>
+  <div class="row"><label for="power">광원 세기</label>
+    <input id="power" type="range" min="0" max="2" step="0.05" value="1"><span class="val" id="powerV">1.0</span></div>
+  <div class="chk"><input id="timeAuto" type="checkbox"><label for="timeAuto">시간 자동 진행</label></div>
+
+  <h2>애니메이션 · 카메라</h2>
+  <div class="row"><label for="speed">속도</label>
+    <input id="speed" type="range" min="0" max="3" step="0.1" value="1"><span class="val" id="speedV">1.0</span></div>
+  <div class="btns">
+    <button id="play">⏸ 정지</button>
+    <button id="proj">투영: 원근</button>
+    <button id="reset">카메라 초기화</button>
+  </div>
+  <small>마우스 드래그: 카메라 회전 · 휠: 확대/축소 · 클릭: 건물 선택<br>
+  키보드 1·2·3: flat / per-vertex / per-fragment</small>
+</div>
+
+<div id="info">건물을 클릭하면 정보가 표시됩니다.</div>
+
+<!-- ===== shader 공통 코드: 퐁 모델 (정점/단편 shader 양쪽에서 같은 식을 사용) ===== -->
+<script id="phong-common" type="x-shader/x-common">
+uniform vec4  uSunDir;        // 눈 좌표, w = 0 : 원거리 광원 (태양)
+uniform vec3  uSunColor;      // 색 x 세기 (꺼지면 0)
+uniform vec4  uLampPos[8];    // 눈 좌표, w = 1 : 점 광원 (가로등)
+uniform vec3  uLampColor;
+uniform int   uLampCount;
+uniform vec3  uAmbientColor;
+uniform float uAmbientOn;
+uniform float uDiffuseOn;
+uniform float uSpecularOn;
+uniform vec3  uBase;          // 물질: 기본색 (ambient, diffuse 반사 계수)
+uniform vec3  uSpec;          // 물질: specular 반사 계수
+uniform float uShin;          // 물질: 반짝임 계수 alpha
+uniform float uHighlight;     // 선택된 건물 표시
+
+// 한 광원의 diffuse + specular 기여분. lightPos.w 가 0 이면 원거리 광원, 1 이면 점 광원.
+vec3 lightTerms(vec4 lightPos, vec3 lightColor, vec3 pos, vec3 N, vec3 V) {
+    vec3 L;
+    float att = 1.0;
+    if (lightPos.w == 0.0) {
+        L = normalize(lightPos.xyz);                      // 원거리 광원: 방향만 사용
+    } else {
+        vec3 d = lightPos.xyz - pos;                      // 점 광원: 위치 - 정점 위치
+        float dist = length(d);
+        L = d / dist;
+        att = 1.0 / (1.0 + 0.10 * dist + 0.04 * dist * dist);
+    }
+    float nl = dot(L, N);
+    vec3 diffuse = uBase * max(nl, 0.0) * uDiffuseOn;     // 램버트: l . n
+    vec3 specular = vec3(0.0);
+    if (nl > 0.0) {
+        vec3 R = 2.0 * nl * N - L;                        // 완전 반사 벡터 r = 2(l.n)n - l
+        specular = uSpec * pow(max(dot(R, V), 0.0), uShin) * uSpecularOn;
+    }
+    return lightColor * att * (diffuse + specular);
+}
+
+// 눈 좌표의 위치 pos 와 법선 n 에서 최종 색을 계산한다.
+vec3 phong(vec3 pos, vec3 n) {
+    vec3 N = normalize(n);
+    vec3 V = normalize(-pos);                             // 관측자 방향 (눈 좌표에서 눈은 원점)
+    vec3 c = uAmbientColor * uBase * uAmbientOn;          // ambient
+    c += lightTerms(uSunDir, uSunColor, pos, N, V);       // 태양
+    for (int i = 0; i < 8; i++) {                         // 가로등들
+        if (i >= uLampCount) break;
+        c += lightTerms(uLampPos[i], uLampColor, pos, N, V);
+    }
+    c += uHighlight * vec3(0.30, 0.26, 0.05);
+    return c;
+}
+</script>
+
+<!-- ===== flat / per-vertex : 정점 shader 에서 조명 계산 (uFlat = 1 이면 면 중심·면 법선으로 계산) ===== -->
+<script id="vs-vertex" type="x-shader/x-vertex">
+attribute vec3 vPosition;
+attribute vec3 vNormal;
+attribute vec3 vCenter;       // 삼각형(면) 중심. 한 삼각형의 세 정점이 같은 값을 갖는다.
+uniform mat4 modelView;
+uniform mat4 projection;
+uniform float uFlat;
+varying vec3 fColor;
+
+//#include phong-common
+
+void main() {
+    vec3 src = mix(vPosition, vCenter, uFlat);            // flat: 면 중심에서 계산
+    vec3 pos = (modelView * vec4(src, 1.0)).xyz;
+    vec3 n = (modelView * vec4(vNormal, 0.0)).xyz;
+    fColor = phong(pos, n);                               // 정점마다 조명 계산 -> 보간
+    gl_Position = projection * modelView * vec4(vPosition, 1.0);
+}
+</script>
+<script id="fs-vertex" type="x-shader/x-fragment">
+precision mediump float;
+varying vec3 fColor;
+void main() { gl_FragColor = vec4(fColor, 1.0); }         // 보간된 색 그대로 출력
+</script>
+
+<!-- ===== per-fragment : 정점 shader 는 위치·법선만 전달, 단편마다 조명 계산 ===== -->
+<script id="vs-fragment" type="x-shader/x-vertex">
+attribute vec3 vPosition;
+attribute vec3 vNormal;
+uniform mat4 modelView;
+uniform mat4 projection;
+varying vec3 fPosition;
+varying vec3 fNormal;
+void main() {
+    vec4 pe = modelView * vec4(vPosition, 1.0);           // 눈 좌표 위치
+    fPosition = pe.xyz;
+    fNormal = (modelView * vec4(vNormal, 0.0)).xyz;       // 눈 좌표 법선
+    gl_Position = projection * pe;
+}
+</script>
+<script id="fs-fragment" type="x-shader/x-fragment">
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec3 fPosition;
+varying vec3 fNormal;
+
+//#include phong-common
+
+void main() {
+    gl_FragColor = vec4(phong(fPosition, fNormal), 1.0);  // 보간된 위치·법선으로 단편마다 계산
+}
+</script>
+
+<!-- ===== 조명 계산 없는 고정색 출력: 창문, 가로등 구, picking ===== -->
+<script id="vs-unlit" type="x-shader/x-vertex">
+attribute vec3 vPosition;
+attribute float vOn;          // 창문 켜짐 여부 (0 또는 1)
+uniform mat4 modelView;
+uniform mat4 projection;
+varying float fOn;
+void main() {
+    fOn = vOn;
+    gl_Position = projection * modelView * vec4(vPosition, 1.0);
+}
+</script>
+<script id="fs-unlit" type="x-shader/x-fragment">
+precision mediump float;
+uniform float uMode;          // 0: 단색(uColor), 1: 창문
+uniform vec3 uColor;
+uniform vec3 uDayColor;       // 낮의 창문색
+uniform vec3 uLitColor;       // 밤에 켜진 창문색
+uniform float uNight;         // 0 (낮) ~ 1 (밤)
+varying float fOn;
+void main() {
+    vec3 c = uColor;
+    if (uMode > 0.5) c = mix(uDayColor, uLitColor, uNight * fOn);
+    gl_FragColor = vec4(c, 1.0);
+}
+</script>
+
+<script src="js/mat.js"></script>
+<script src="js/city.js"></script>
+</body>
+</html>
