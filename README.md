@@ -1,13 +1,14 @@
 # Phong Lighting City
 
-낮과 밤이 바뀌는 3D 도시에서 퐁 조명 모델·셰이딩 방식을 비교하는 WebGL 프로그램 (컴퓨터 그래픽스와 메타버스).
+낮과 밤이 바뀌는 3D 도시에서 퐁 조명 모델·셰이딩 방식을 비교하는 WebGL 프로그램.
 
 ## 실행
-웹 서버가 필요합니다.
+1. GitHub Pages 로도 실행 가능
+2. 웹 서버 필요
 ```
 python -m http.server 8000
 ```
-브라우저에서 http://localhost:8000/city.html 접속 (GitHub Pages 로도 실행 가능).
+브라우저에서 http://localhost:8000/city.html 접속.
 
 ## 조작
 - 드래그: 카메라 회전 / 휠: 확대·축소 / 클릭: 건물 선택
