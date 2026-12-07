@@ -18,4 +18,3 @@ python -m http.server 8000
 - city.html: canvas, UI, shader 코드
 - js/city.js: 데이터 생성, 렌더링, 이벤트, picking
 - js/mat.js: 행렬·벡터 함수
-- docs/: 보고서
